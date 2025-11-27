@@ -12,5 +12,8 @@ public interface DataSourceNames {
 
 	String PAYMENT_MYSQL= "payment-mysql";
 	String MERCHANT_MYSQL= "merchant-mysql";
+
+
+	String STATISTICAL_ANALYSIS_DUCK = "statistical-analysis-duck";
 }
 

@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ebusiness.mp.mysql.payout.mapper.duck.OrderRecordDuckMapper">
+
+  <resultMap id="BaseResultMap" type="com.ebusiness.mp.mysql.payout.entity.OrderRecordEntity">
+    <id column="id" property="id" />
+    <result column="order_no" property="orderNo" />
+    <result column="merchant_id" property="merchantId" />
+    <result column="merchant_order_no" property="merchantOrderNo" />
+    <result column="amount" property="amount" />
+    <result column="upi" property="upi" />
+    <result column="pnum" property="pnum" />
+    <result column="code" property="code" />
+    <result column="order_type" property="orderType" />
+    <result column="score" property="score" />
+    <result column="account_no" property="accountNo" />
+    <result column="ifsc" property="ifsc" />
+    <result column="bank_name" property="bankName" />
+    <result column="account_holder_name" property="accountHolderName" />
+    <result column="status" property="status" />
+    <result column="dates" property="dates" />
+    <result column="created" property="created" />
+    <result column="updated" property="updated" />
+    <result column="scheduling_time" property="schedulingTime" />
+    <result column="order_receiving_time" property="orderReceivingTime" />
+    <result column="finish_time" property="finishTime" />
+    <result column="upi_budget" property="upiBudget" />
+    <result column="upi_settle" property="upiSettle" />
+    <result column="merchant_amount" property="merchantAmount" />
+    <result column="merchant_balance" property="merchantBalance" />
+    <result column="callback_url" property="callbackUrl" />
+    <result column="pay_screenshot" property="payScreenshot" typeHandler="com.ebusiness.mp.typehandler.StringListTypeHandler"/>
+    <result column="fee" property="fee" />
+    <result column="payer_bank_account" property="payerBankAccount" />
+    <result column="utr" property="utr" />
+    <result column="platform" property="platform" />
+    <result column="user_pnum" property="userPnum" />
+    <result column="manual_label" property="manualType" />
+    <result column="user_email" property="userEmail" />
+    <result column="user_ip" property="userIp" />
+    <result column="ext" property="ext" />
+    <result column="sub_status" property="subStatus" />
+    <result column="fail_retry_count" property="failRetryCount" />
+  </resultMap>
+
+    <sql id="paymentStatisticFields">
+        ord.dates,
+        mt.merchant_name AS payoutType,
+        <!--待调度订单总数 status=1 已发起-->
+        SUM(IF(ord.status = 1, 1, 0)) AS pendingSchedulingCount,
+        <!--处理中订单总数 status=2 已调度-->
+        SUM(IF(ord.status = 2, 1, 0)) AS processingCount,
+        <!--3.4.3改为 status=3失败+4成功+7客户端未上报-->
+        <!--3.4.8.2改为 status=1、2、7、3、11、4 (1-已发起、2-已调度、7-客户端未上报、3-代付失败、11-多次调度失败、4-代付成功)-->
+        SUM(IF(ord.status IN (1, 2, 7, 3, 11, 4), 1, 0)) AS totalOrderCount,
+        <!--未知错误订单总数 Status=7 客户端未上报-->
+        SUM(IF(ord.status = 7, 1, 0)) AS unknownErrorCount,
+        <!--失败订单总数 status=3 代付失败 -->
+        <!--3.4.8.2改为 status=3、11 (3-代付失败、11-多次调度失败)-->
+        <!--3.4.9.3改为 status=3 (3-代付失败)-->
+        SUM(IF(ord.status = 3, 1, 0)) AS failCount,
+        <!--3.4.9.3新增一列MultipleSchedulingFail,显示status=11的失败记录-->
+        SUM(IF(ord.status = 11, 1, 0)) AS multipleSchedulingFailCount,
+        SUM(IF(ord.status = 4, 1, 0)) AS successOrderCount,
+        <!--3.4.3.3 Order Amount status!=0 的和 -->
+        SUM(IF(ord.status != 0, amount, 0)) AS orderAmount,
+        <!--3.4.3.3 页面 Payment Amount（数据库 merchantAmount） status=4 的和 -->
+        SUM(IF(ord.status = 4, merchant_amount, 0)) AS merchantAmount,
+        SUM(ord.fee) AS fee,
+        SUM(EXTRACT(EPOCH FROM (ord.finish_time - ord.created))) AS paymentTimeSecond
+    </sql>
+
+    <sql id="merchantAmountRangeFilter">
+        <if test="queryDto.merchantAmountLowerLimit != null or queryDto.merchantAmountUpperLimit != null">
+            HAVING
+            <if test="queryDto.merchantAmountLowerLimit != null">
+                merchantAmount &gt;= #{queryDto.merchantAmountLowerLimit}
+            </if>
+            <if test="queryDto.merchantAmountLowerLimit != null and queryDto.merchantAmountUpperLimit != null">
+                AND
+            </if>
+            <if test="queryDto.merchantAmountUpperLimit != null">
+                merchantAmount &lt;= #{queryDto.merchantAmountUpperLimit}
+            </if>
+        </if>
+    </sql>
+
+
+
+    <sql id="paymentStatisticSqlWithoutPlatform">
+        SELECT
+        <include refid="paymentStatisticFields"/>
+        FROM order_analytics ord
+        left join merchant_analytics mt on ord.merchant_id = mt.merchant_id
+        <where>
+            <if test="queryDto.datesStart != null">
+                AND ord.dates &gt;= #{queryDto.datesStart}
+            </if>
+            <if test="queryDto.datesLast != null">
+                AND ord.dates &lt;= #{queryDto.datesLast}
+            </if>
+            <if test="queryDto.payoutType != null and queryDto.payoutType !=''">
+                AND mt.merchant_name = #{queryDto.payoutType}
+            </if>
+        </where>
+        GROUP BY ord.dates, mt.merchant_name
+        <include refid="merchantAmountRangeFilter"/>
+        ORDER BY ord.dates desc
+    </sql>
+
+
+    <select id="byPaymentListPagePrivateWithoutPlatform"
+            resultType="com.ebusiness.business.payout.dto.rsp.StatisticPaymentDataRspDto">
+        <include refid="paymentStatisticSqlWithoutPlatform"/>
+    </select>
+
+
+
+</mapper>

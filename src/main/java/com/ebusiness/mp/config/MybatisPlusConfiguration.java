@@ -1,5 +1,6 @@
 package com.ebusiness.mp.config;
 
+import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.ebusiness.mp.handler.SqlDetailRecordHandler;
 import com.ebusiness.mp.handler.SqlHandler;
@@ -30,6 +31,11 @@ public class MybatisPlusConfiguration {
      */
     @Bean
     public PaginationInnerInterceptor paginationInnerInterceptor() {
-        return new PaginationInnerInterceptor();
+        PaginationInnerInterceptor interceptor = new PaginationInnerInterceptor();
+        // DuckDB uses PostgreSQL-compatible SQL syntax
+        interceptor.setDbType(DbType.POSTGRE_SQL);
+        interceptor.setOverflow(false);
+        interceptor.setMaxLimit(500L);
+        return interceptor;
     }
 }

@@ -20,6 +20,7 @@ public enum DataSourceEnums {
     PAYMENT_MYSQL(DataSourceNames.PAYMENT_MYSQL),
 
     MERCHANT_MYSQL(DataSourceNames.MERCHANT_MYSQL),
+    STATISTICAL_ANALYSIS_DUCK(DataSourceNames.STATISTICAL_ANALYSIS_DUCK),
 
     ;
 
