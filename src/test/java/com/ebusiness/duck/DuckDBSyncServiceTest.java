@@ -3,23 +3,16 @@ package com.ebusiness.duck;
 import com.ebusiness.config.datasource.HikariDataSourcePlus;
 import com.ebusiness.config.datasource.properties.DynamicDataSourceProviderProperties;
 import com.ebusiness.constant.DataSourceEnums;
-import lombok.Data;
+import com.ebusiness.util.CdapStopWatch;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.util.StopWatch;
 
 import javax.annotation.Resource;
-import java.math.BigDecimal;
 import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * DuckDB数据同步测试
@@ -36,23 +29,16 @@ public class DuckDBSyncServiceTest {
     @Resource
     private DynamicDataSourceProviderProperties dynamicDataSourceProviderProperties;
 
-    // DuckDB数据库路径
-    private static final String DUCKDB_PATH = "D:\\opt\\cem\\analytics.db";
 
     /**
      * 一键初始化：创建表 + 全量同步
      */
     @Test
     public void initDuckDB() {
-        log.info("\n========================================");
-        log.info("DuckDB 初始化和数据同步");
-        log.info("========================================\n");
 
-        StopWatch stopWatch = new StopWatch("DuckDB初始化");
-
-        Connection duckConn = null;
+        CdapStopWatch stopWatch = new CdapStopWatch("DuckDB初始化");
         try {
-            duckConn = DriverManager.getConnection("jdbc:duckdb:" + DUCKDB_PATH);
+            Connection duckConn = getDuckHikariData().getConnection();
 
             // 1. 创建表结构
             stopWatch.start("创建表结构");
@@ -95,73 +81,10 @@ public class DuckDBSyncServiceTest {
         } catch (SQLException e) {
             log.error("DuckDB初始化失败", e);
             throw new RuntimeException("初始化失败", e);
-        } finally {
-            closeConnection(duckConn);
         }
     }
 
-    /**
-     * 增量同步（用于定时任务）
-     */
-    @Test
-    public void incrementalSync() {
-        log.info("\n========================================");
-        log.info("DuckDB 增量同步");
-        log.info("========================================\n");
 
-        StopWatch stopWatch = new StopWatch("增量同步");
-
-        Connection duckConn = null;
-        try {
-            duckConn = DriverManager.getConnection("jdbc:duckdb:" + DUCKDB_PATH);
-
-            // 获取MySQL配置并附加
-            HikariDataSourcePlus paymentDs = getPaymentDataSource();
-            stopWatch.start("附加MySQL");
-            attachMySQL(duckConn, paymentDs);
-            stopWatch.stop();
-
-            // 增量同步订单
-            stopWatch.start("增量同步订单");
-            String orderSql = "INSERT OR REPLACE INTO order_analytics " +
-                    "SELECT " +
-                    "    order_no, merchant_id, merchant_order_no, amount, merchant_amount, " +
-                    "    fee, status, dates, created, updated, finish_time, platform, " +
-                    "    upi, pnum, code, account_no, ifsc, bank_name, utr, " +
-                    "    CAST(order_type AS VARCHAR) as order_type " +
-                    "FROM mysql_db.order_record " +
-                    "WHERE updated > COALESCE(" +
-                    "    (SELECT MAX(updated) FROM order_analytics), " +
-                    "    CAST('1970-01-01' AS TIMESTAMP)" +
-                    ")";
-
-            int orderCount = duckConn.createStatement().executeUpdate(orderSql);
-            stopWatch.stop();
-            log.info("订单增量同步: {} 条", orderCount);
-
-            // 增量同步商户
-            stopWatch.start("增量同步商户");
-            String merchantSql = "INSERT OR REPLACE INTO merchant_analytics " +
-                    "SELECT merchant_id, merchant_name, balance, is_enabled, created, updated " +
-                    "FROM mysql_db.merchant " +
-                    "WHERE updated > COALESCE(" +
-                    "    (SELECT MAX(updated) FROM merchant_analytics), " +
-                    "    CAST('1970-01-01' AS TIMESTAMP)" +
-                    ")";
-
-            int merchantCount = duckConn.createStatement().executeUpdate(merchantSql);
-            stopWatch.stop();
-            log.info("商户增量同步: {} 条", merchantCount);
-
-            log.info("\n" + stopWatch.prettyPrint());
-
-        } catch (SQLException e) {
-            log.error("增量同步失败", e);
-            throw new RuntimeException("增量同步失败", e);
-        } finally {
-            closeConnection(duckConn);
-        }
-    }
 
     // ========================================
     // 私有方法
@@ -346,6 +269,21 @@ public class DuckDBSyncServiceTest {
     /**
      * 获取PAYMENT_MYSQL数据源
      */
+    private HikariDataSourcePlus getDuckHikariData() {
+        HikariDataSourcePlus paymentDs = dynamicDataSourceProviderProperties
+                .getHikari()
+                .get(DataSourceEnums.STATISTICAL_ANALYSIS_DUCK);
+
+        if (paymentDs == null) {
+            throw new RuntimeException("未找到duck数据源配置");
+        }
+
+        return paymentDs;
+    }
+
+    /**
+     * 获取PAYMENT_MYSQL数据源
+     */
     private HikariDataSourcePlus getPaymentDataSource() {
         HikariDataSourcePlus paymentDs = dynamicDataSourceProviderProperties
                 .getHikari()
@@ -392,247 +330,72 @@ public class DuckDBSyncServiceTest {
         return "payment";
     }
 
-    /**
-     * 关闭连接
-     */
-    private void closeConnection(Connection conn) {
-        if (conn != null) {
-            try {
-                conn.close();
-            } catch (SQLException e) {
-                log.warn("关闭连接失败", e);
-            }
-        }
-    }
 
-    /**
-     * 测试：支付统计查询性能对比
-     */
-    @Test
-    public void testPaymentStatisticsQuery() {
-        log.info("\n========================================");
-        log.info("支付统计查询性能对比");
-        log.info("========================================\n");
 
-        Integer datesStart = 20250501;
-        Integer datesLast = 20251115;
-
-        // MySQL查询
-//        StopWatch mysqlWatch = new StopWatch("MySQL查询");
-//        mysqlWatch.start();
-//        List<PaymentStats> mysqlResults = queryPaymentStatsMySQL(datesStart, datesLast);
-//        mysqlWatch.stop();
-//
-//        log.info("MySQL查询完成:");
-//        log.info("  结果数: {}", mysqlResults.size());
-//        log.info("  耗时: {}ms\n", mysqlWatch.getTotalTimeMillis());
-
-        // DuckDB查询
-        StopWatch duckWatch = new StopWatch("DuckDB查询");
-        duckWatch.start();
-        List<PaymentStats> duckResults = queryPaymentStatsDuckDB(datesStart, datesLast);
-        duckWatch.stop();
-
-        log.info("DuckDB查询完成:");
-        log.info("  结果数: {}", duckResults.size());
-        log.info("  耗时: {}ms\n", duckWatch.getTotalTimeMillis());
-
-        // 性能对比
-//        long mysqlTime = mysqlWatch.getTotalTimeMillis();
-//        long duckTime = duckWatch.getTotalTimeMillis();
-//        double speedup = mysqlTime > 0 ? (double) mysqlTime / duckTime : 0;
-//
-//        log.info("========================================");
-//        log.info("性能对比结果");
-//        log.info("========================================");
-//        log.info("MySQL  耗时: {}ms", mysqlTime);
-//        log.info("DuckDB 耗时: {}ms", duckTime);
-//        log.info("性能提升: {:.2f}倍", speedup);
-//        log.info("时间节省: {}ms ({:.1f}%)",
-//                (mysqlTime - duckTime),
-//                mysqlTime > 0 ? ((mysqlTime - duckTime) * 100.0 / mysqlTime) : 0);
+//    /**
+//     * 增量同步（用于定时任务）
+//     */
+//    @Test
+//    public void incrementalSync() {
+//        log.info("\n========================================");
+//        log.info("DuckDB 增量同步");
 //        log.info("========================================\n");
 //
-//        // 显示示例数据
-//        if (!duckResults.isEmpty()) {
-//            log.info("示例数据（前5条）:");
-//            for (int i = 0; i < Math.min(5, duckResults.size()); i++) {
-//                PaymentStats stats = duckResults.get(i);
-//                log.info("  [{}] 日期:{}, 商户:{}, 总订单:{}, 成功:{}, 金额:{}",
-//                        (i+1), stats.getDates(), stats.getPayoutType(),
-//                        stats.getTotalOrderCount(), stats.getSuccessOrderCount(),
-//                        stats.getOrderAmount());
-//            }
+//        StopWatch stopWatch = new StopWatch("增量同步");
+//
+//        Connection duckConn = null;
+//        try {
+//            duckConn = DriverManager.getConnection("jdbc:duckdb:" + DUCKDB_PATH);
+//
+//            // 获取MySQL配置并附加
+//            HikariDataSourcePlus paymentDs = getPaymentDataSource();
+//            stopWatch.start("附加MySQL");
+//            attachMySQL(duckConn, paymentDs);
+//            stopWatch.stop();
+//
+//            // 增量同步订单
+//            stopWatch.start("增量同步订单");
+//            String orderSql = "INSERT OR REPLACE INTO order_analytics " +
+//                    "SELECT " +
+//                    "    order_no, merchant_id, merchant_order_no, amount, merchant_amount, " +
+//                    "    fee, status, dates, created, updated, finish_time, platform, " +
+//                    "    upi, pnum, code, account_no, ifsc, bank_name, utr, " +
+//                    "    CAST(order_type AS VARCHAR) as order_type " +
+//                    "FROM mysql_db.order_record " +
+//                    "WHERE updated > COALESCE(" +
+//                    "    (SELECT MAX(updated) FROM order_analytics), " +
+//                    "    CAST('1970-01-01' AS TIMESTAMP)" +
+//                    ")";
+//
+//            int orderCount = duckConn.createStatement().executeUpdate(orderSql);
+//            stopWatch.stop();
+//            log.info("订单增量同步: {} 条", orderCount);
+//
+//            // 增量同步商户
+//            stopWatch.start("增量同步商户");
+//            String merchantSql = "INSERT OR REPLACE INTO merchant_analytics " +
+//                    "SELECT merchant_id, merchant_name, balance, is_enabled, created, updated " +
+//                    "FROM mysql_db.merchant " +
+//                    "WHERE updated > COALESCE(" +
+//                    "    (SELECT MAX(updated) FROM merchant_analytics), " +
+//                    "    CAST('1970-01-01' AS TIMESTAMP)" +
+//                    ")";
+//
+//            int merchantCount = duckConn.createStatement().executeUpdate(merchantSql);
+//            stopWatch.stop();
+//            log.info("商户增量同步: {} 条", merchantCount);
+//
+//            log.info("\n" + stopWatch.prettyPrint());
+//
+//        } catch (SQLException e) {
+//            log.error("增量同步失败", e);
+//            throw new RuntimeException("增量同步失败", e);
+//        } finally {
+//            closeConnection(duckConn);
 //        }
-    }
+//    }
 
-    /**
-     * MySQL支付统计查询
-     */
-    private List<PaymentStats> queryPaymentStatsMySQL(Integer datesStart, Integer datesLast) {
-        HikariDataSourcePlus paymentDs = getPaymentDataSource();
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
 
-        try {
-            conn = paymentDs.getConnection();
 
-            String sql = "SELECT " +
-                    "    ord.dates, " +
-                    "    mt.merchant_name AS payoutType, " +
-                    "    SUM(IF(ord.status = 1, 1, 0)) AS pendingSchedulingCount, " +
-                    "    SUM(IF(ord.status = 2, 1, 0)) AS processingCount, " +
-                    "    SUM(IF(ord.status IN (1, 2, 7, 3, 11, 4), 1, 0)) AS totalOrderCount, " +
-                    "    SUM(IF(ord.status = 7, 1, 0)) AS unknownErrorCount, " +
-                    "    SUM(IF(ord.status = 3, 1, 0)) AS failCount, " +
-                    "    SUM(IF(ord.status = 11, 1, 0)) AS multipleSchedulingFailCount, " +
-                    "    SUM(IF(ord.status = 4, 1, 0)) AS successOrderCount, " +
-                    "    SUM(IF(ord.status != 0, amount, 0)) AS orderAmount, " +
-                    "    SUM(IF(ord.status = 4, merchant_amount, 0)) AS merchantAmount, " +
-                    "    SUM(ord.fee) AS fee, " +
-                    "    SUM(TIMESTAMPDIFF(SECOND, ord.created, ord.finish_time)) AS paymentTimeSecond " +
-                    "FROM order_record ord " +
-                    "LEFT JOIN merchant mt ON ord.merchant_id = mt.merchant_id " +
-                    "WHERE ord.dates >= ? AND ord.dates <= ? " +
-                    "GROUP BY ord.dates, mt.merchant_name " +
-                    "ORDER BY ord.dates DESC";
 
-            stmt = conn.prepareStatement(sql);
-            stmt.setInt(1, datesStart);
-            stmt.setInt(2, datesLast);
-
-            rs = stmt.executeQuery();
-
-            List<PaymentStats> results = new ArrayList<>();
-            while (rs.next()) {
-                results.add(mapPaymentStats(rs));
-            }
-            return results;
-
-        } catch (SQLException e) {
-            log.error("MySQL查询失败", e);
-            throw new RuntimeException("MySQL查询失败", e);
-        } finally {
-            closeResources(rs, stmt, conn);
-        }
-    }
-
-    /**
-     * DuckDB支付统计查询
-     */
-    private List<PaymentStats> queryPaymentStatsDuckDB(Integer datesStart, Integer datesLast) {
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-
-        try {
-            conn = DriverManager.getConnection("jdbc:duckdb:" + DUCKDB_PATH);
-
-            String sql = "SELECT " +
-                    "    ord.dates, " +
-                    "    mt.merchant_name AS payoutType, " +
-                    "    SUM(CASE WHEN ord.status = 1 THEN 1 ELSE 0 END) AS pendingSchedulingCount, " +
-                    "    SUM(CASE WHEN ord.status = 2 THEN 1 ELSE 0 END) AS processingCount, " +
-                    "    SUM(CASE WHEN ord.status IN (1, 2, 7, 3, 11, 4) THEN 1 ELSE 0 END) AS totalOrderCount, " +
-                    "    SUM(CASE WHEN ord.status = 7 THEN 1 ELSE 0 END) AS unknownErrorCount, " +
-                    "    SUM(CASE WHEN ord.status = 3 THEN 1 ELSE 0 END) AS failCount, " +
-                    "    SUM(CASE WHEN ord.status = 11 THEN 1 ELSE 0 END) AS multipleSchedulingFailCount, " +
-                    "    SUM(CASE WHEN ord.status = 4 THEN 1 ELSE 0 END) AS successOrderCount, " +
-                    "    SUM(CASE WHEN ord.status != 0 THEN ord.amount ELSE 0 END) AS orderAmount, " +
-                    "    SUM(CASE WHEN ord.status = 4 THEN ord.merchant_amount ELSE 0 END) AS merchantAmount, " +
-                    "    SUM(ord.fee) AS fee, " +
-                    "    SUM(EXTRACT(EPOCH FROM (ord.finish_time - ord.created))) AS paymentTimeSecond " +
-                    "FROM order_analytics ord " +
-                    "LEFT JOIN merchant_analytics mt ON ord.merchant_id = mt.merchant_id " +
-                    "WHERE ord.dates >= ? AND ord.dates <= ? " +
-                    "GROUP BY ord.dates, mt.merchant_name " +
-                    "ORDER BY ord.dates DESC";
-
-            stmt = conn.prepareStatement(sql);
-            stmt.setInt(1, datesStart);
-            stmt.setInt(2, datesLast);
-
-            rs = stmt.executeQuery();
-
-            List<PaymentStats> results = new ArrayList<>();
-            while (rs.next()) {
-                results.add(mapPaymentStats(rs));
-            }
-            return results;
-
-        } catch (SQLException e) {
-            log.error("DuckDB查询失败", e);
-            throw new RuntimeException("DuckDB查询失败", e);
-        } finally {
-            closeResources(rs, stmt, conn);
-        }
-    }
-
-    /**
-     * 映射结果集到PaymentStats
-     */
-    private PaymentStats mapPaymentStats(ResultSet rs) throws SQLException {
-        PaymentStats stats = new PaymentStats();
-        stats.setDates(rs.getInt("dates"));
-        stats.setPayoutType(rs.getString("payoutType"));
-        stats.setPendingSchedulingCount(rs.getLong("pendingSchedulingCount"));
-        stats.setProcessingCount(rs.getLong("processingCount"));
-        stats.setTotalOrderCount(rs.getLong("totalOrderCount"));
-        stats.setUnknownErrorCount(rs.getLong("unknownErrorCount"));
-        stats.setFailCount(rs.getLong("failCount"));
-        stats.setMultipleSchedulingFailCount(rs.getLong("multipleSchedulingFailCount"));
-        stats.setSuccessOrderCount(rs.getLong("successOrderCount"));
-        stats.setOrderAmount(rs.getBigDecimal("orderAmount"));
-        stats.setMerchantAmount(rs.getBigDecimal("merchantAmount"));
-        stats.setFee(rs.getBigDecimal("fee"));
-        stats.setPaymentTimeSecond(rs.getLong("paymentTimeSecond"));
-        return stats;
-    }
-
-    /**
-     * 关闭资源
-     */
-    private void closeResources(ResultSet rs, Statement stmt, Connection conn) {
-        if (rs != null) {
-            try { rs.close(); } catch (SQLException e) { /* ignore */ }
-        }
-        if (stmt != null) {
-            try { stmt.close(); } catch (SQLException e) { /* ignore */ }
-        }
-        if (conn != null) {
-            try { conn.close(); } catch (SQLException e) { /* ignore */ }
-        }
-    }
-
-    /**
-     * 数据模型（用于验证）
-     */
-    @Data
-    static class PaymentStatistics {
-        private Integer dates;
-        private String payoutType;
-        private Long orderCount;
-        private BigDecimal totalAmount;
-    }
-
-    /**
-     * 支付统计数据模型
-     */
-    @Data
-    static class PaymentStats {
-        private Integer dates;
-        private String payoutType;
-        private Long pendingSchedulingCount;
-        private Long processingCount;
-        private Long totalOrderCount;
-        private Long unknownErrorCount;
-        private Long failCount;
-        private Long multipleSchedulingFailCount;
-        private Long successOrderCount;
-        private BigDecimal orderAmount;
-        private BigDecimal merchantAmount;
-        private BigDecimal fee;
-        private Long paymentTimeSecond;
-    }
 }

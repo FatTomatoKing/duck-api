@@ -42,7 +42,8 @@ class OrderRecordMapperTest {
 
         // 执行查询
 
-        PageResult<StatisticPaymentDataRspDto> statisticPaymentDataRspDtoPageResult = orderRecordDuckMapper.selectPaymentStatisticDataWithoutPlatform(new PageParam(), statisticPaymentDataReqDto);
+        PageResult<StatisticPaymentDataRspDto> statisticPaymentDataRspDtoPageResult =
+                orderRecordDuckMapper.selectPaymentStatisticDataWithoutPlatform(new PageParam(), statisticPaymentDataReqDto);
 
         stopWatch.stop();
 
