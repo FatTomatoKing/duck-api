@@ -1,0 +1,13 @@
+
+## 要求 snots_file_upload_path  优先级 比 community.base.file-upload.di  高
+#snots_file_upload_path: ${community.base.file-upload.dir:/tmp/cem}
+
+community:
+  base:
+    system:
+      # 获取当前项目的版本
+      app-version: ${project.version}
+    dict:
+      # 字典表数据缓存过期时间单位分钟
+      dict-expire-minutes: 5
+

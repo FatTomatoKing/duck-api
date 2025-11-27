@@ -1,0 +1,65 @@
+
+
+knife4j:
+  enable: true
+
+# 需求方要求添加了两个配置项
+snots_file_show_path: http://localhost:${server.port:8080}${server.servlet.context-path}/system/file/download
+
+community:
+  base:
+    token-seconds: 3600000
+    captcha:
+      two-factor-auth-enabled: false
+      google-auth-window-size: 1
+
+
+
+logging:
+  level:
+    root: info
+    #    com.ebusiness.mp.mysql.mapper.business.SchedulingTransferRecordMapper: debug
+    com.ebusiness.business.base.controller.StatisticController: debug
+    com.ebusiness.rouyi.excel.poi.RuoyiExcelUtil: debug
+  file:
+    name: /tmp/cemMerchant/logs/cemMerchant.log
+  logback:
+    rollingpolicy:
+      clean-history-on-start: true
+      file-name-pattern: /tmp/cemMerchant/logs/%d{yyyy-MM-dd}/cemMerchant.%02i.log
+      max-file-size: 20MB
+
+server:
+  error:
+    # spring mvc 的默认异常处理，可以添加或者禁用一些返回值属性。
+    include-binding-errors: always
+    include-exception: true
+    # message 取的是异常里面的描述字符串
+    include-message: always
+    include-stacktrace: on_param
+
+
+spring:
+  datasource:
+    hikari:
+      merchant-mysql:
+        jdbc-url: jdbc:mysql://192.168.8.124:3306/merchant_cem?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false
+        username: merchant_cem
+        password: merchant_cem
+        driver-class-name: com.mysql.cj.jdbc.Driver
+        flyway:
+          enabled: true
+      cem-slave-mysql:
+        jdbc-url: jdbc:mysql://192.168.8.10:3307/zard_cem?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false
+        username: zard_cem
+        password: zard_cem
+        driver-class-name: com.mysql.cj.jdbc.Driver
+      payment-mysql:
+#        jdbc-url: jdbc:mysql://192.168.8.124:3306/payment-cem?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false
+#        username: payment-cem
+#        password: payment-cem
+#        driver-class-name: com.mysql.cj.jdbc.Driver
+        jdbc-url: jdbc:mysql://192.168.8.38:3306/perf_payout_cem?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false
+        username: perf_payout_cem
+        password: perf_payout_cem
+        driver-class-name: com.mysql.cj.jdbc.Driver

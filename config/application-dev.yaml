@@ -1,0 +1,54 @@
+
+#snots_file_upload_path: /tmp/cem
+#snots_file_show_path: http://192.168.8.99:${server.port:8080}${server.servlet.context-path}/system/file/download
+
+knife4j:
+  enable: true
+
+logging:
+  level:
+    root: info
+  file:
+    name: /home/cem/cem-merchant-api/logs/cemMerchant.log
+  logback:
+    rollingpolicy:
+      clean-history-on-start: true
+      file-name-pattern: /home/cem/cem-merchant-api/logs/%d{yyyy-MM-dd}/cemMerchant.%02i.log
+      max-file-size: 20MB
+
+
+community:
+  base:
+    token-seconds: 864000
+    captcha:
+      two-factor-auth-enabled: false
+      google-auth-window-size: 1
+
+
+
+
+spring:
+  datasource:
+    hikari:
+      # 这个配置项，保持跟线上的一致
+      cds-slave-mysql:
+        # 时区参数：&  serverTimezone=Asia/Shanghai
+        jdbc-url: jdbc:mysql://192.168.8.99:3306/dev_cem?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=UTC
+        username: dev_cem
+        password: dev_cem
+        driver-class-name: com.mysql.cj.jdbc.Driver
+      payment-mysql:
+        # 时区参数：&  serverTimezone=Asia/Shanghai
+        jdbc-url: jdbc:mysql://192.168.8.99:3306/dev_payment_cem?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false
+        username: dev_payment_cem
+        password: dev_payment_cem
+        driver-class-name: com.mysql.cj.jdbc.Driver
+      merchant-mysql:
+        jdbc-url: jdbc:mysql://192.168.8.99:3306/dev_cem_merchant?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=Asia/Shanghai
+        username: dev_cem_merchant
+        password: dev_cem_merchant
+        flyway:
+          enabled: true
+
+
+

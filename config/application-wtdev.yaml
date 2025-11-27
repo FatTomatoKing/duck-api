@@ -1,0 +1,26 @@
+knife4j:
+  enable: true
+
+community:
+  base:
+    token-seconds: 3600000
+    captcha:
+      two-factor-auth-enabled: false
+      google-auth-window-size: 1
+
+
+spring:
+
+  datasource:
+    hikari:
+      cem-master-mysql:
+        jdbc-url: jdbc:mysql://192.168.8.100:3306/c_dev?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false
+        username: dev
+        password: dev
+        driver-class-name: com.mysql.cj.jdbc.Driver
+      payment-mysql:
+        jdbc-url: jdbc:mysql://192.168.8.100:3306/payment?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false
+        username: dev
+        password: dev
+        driver-class-name: com.mysql.cj.jdbc.Driver
+

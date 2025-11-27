@@ -1,0 +1,41 @@
+spring:
+  datasource:
+    dynamic:
+      enabled: true
+      strict: true
+      primary: "merchant-mysql"
+    hikari:
+      # cds-mysql:
+      #   driver-class-name: com.mysql.cj.jdbc.Driver
+      #   flyway:
+      #     # 相关SQL 在cem 项目中进行管理
+      #     enabled: false
+      cds-slave-mysql:
+        driver-class-name: com.mysql.cj.jdbc.Driver
+        flyway:
+          # 相关SQL 在cem 项目中进行管理
+          enabled: false
+      # cem-master-mysql:
+      #   driver-class-name: com.mysql.cj.jdbc.Driver
+      #   flyway:
+      #     # 相关SQL 在cem 项目中进行管理
+      #     enabled: false
+      cem-slave-mysql:
+        driver-class-name: com.mysql.cj.jdbc.Driver
+        flyway:
+          # 从库的所有变动都跟随主库
+          enabled: false
+      payment-mysql:
+        driver-class-name: com.mysql.cj.jdbc.Driver
+        flyway:
+          # 相关SQL 在cem 项目中进行管理
+          enabled: false
+      merchant-mysql:
+        driver-class-name: com.mysql.cj.jdbc.Driver
+        flyway:
+          enabled: false
+          out-of-order: true
+          locations:
+            - "sqls/merchant-mysql"
+
+

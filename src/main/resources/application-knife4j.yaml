@@ -1,0 +1,105 @@
+
+
+knife4j:
+  enable: false
+  setting:
+    language: zh_cn
+
+
+# swagger 页面访问： http://localhost:${server.servlet.context-path}/doc.html
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+  group-configs:
+    # 分组信息也可以在这里配置，在代码的配置类里面配置也是可以的。
+    - group: 'RUOYI User Manage'
+      paths-to-match:
+        - "/system/user/**"
+      packages-to-scan:
+        - "com.ebusiness.rouyi.controller"
+    - group: 'ruoyi-system-online'
+      paths-to-match:
+        - "/system/online/**"
+      packages-to-scan:
+        - "com.ebusiness.rouyi.controller"
+    - group: 'RUOYI Role Manage'
+      paths-to-match:
+        - "/system/role/**"
+      packages-to-scan:
+        - "com.ebusiness.rouyi.controller"
+    - group: 'RUOYI Menu Manage'
+      paths-to-match:
+        - "/system/menu/**"
+      packages-to-scan:
+        - "com.ebusiness.rouyi.controller"
+    - group: 'system-dict'
+      paths-to-match:
+        - "/system/dict/**"
+      packages-to-scan:
+        - "com.ebusiness.system.controller"
+    - group: 'system-info'
+      paths-to-match:
+        - "/system/info/**"
+      packages-to-scan:
+        - "com.ebusiness.system.controller"
+    - group: 'user'
+      paths-to-match:
+        - "/user/**"
+      packages-to-scan:
+        - "com.ebusiness.system.controller"
+    - group: 'file-system-cem'
+      paths-to-match:
+        - "/system/file/cem/**"
+      packages-to-scan:
+        - "com.ebusiness.system.controller"
+    - group: 'file-system-payment'
+      paths-to-match:
+        - "/system/file/payment/**"
+      packages-to-scan:
+        - "com.ebusiness.system.controller"
+
+    - group: '【Statistics】Receive Order Report'
+      paths-to-match:
+        - "/statistics/receiveOrderReport/**"
+      packages-to-scan:
+        - "com.ebusiness.business.merchant.controller.statistic"
+    - group: '【Statistics】Payout Order Report'
+      paths-to-match:
+        - "/statistics/payoutOrderReport/**"
+      packages-to-scan:
+        - "com.ebusiness.business.merchant.controller.statistic"
+    - group: '【Statistics】Receive Payout Data'
+      paths-to-match:
+        - "/statistics/dataReceivePayout/**"
+      packages-to-scan:
+        - "com.ebusiness.business.merchant.controller.statistic"
+    - group: '【Statistics】Revenue Summary'
+      paths-to-match:
+        - "/statistics/revenueSummary/**"
+      packages-to-scan:
+        - "com.ebusiness.business.merchant.controller.statistic"
+    - group: '【Configuration Center】Merchant Profit Config'
+      paths-to-match:
+        - "/merchant/profit/config/**"
+      packages-to-scan:
+        - "com.ebusiness.business.merchant.controller.configuration"
+    - group: '【Configuration Center】Merchant Type Config'
+      paths-to-match:
+        - "/merchant/type/config/**"
+      packages-to-scan:
+        - "com.ebusiness.business.merchant.controller.configuration"
+    - group: '【Configuration Center】Bots Config'
+      paths-to-match:
+        - "/merchant/bots/config/**"
+        - "/merchant/bots/whitelist/**"
+      packages-to-scan:
+        - "com.ebusiness.business.merchant.controller.configuration"
+    - group: 'Drop down'
+      paths-to-match:
+        - "/dropDown/**"
+      packages-to-scan:
+        - "com.ebusiness.business.merchant.controller"

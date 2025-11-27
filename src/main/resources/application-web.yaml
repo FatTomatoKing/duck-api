@@ -1,0 +1,14 @@
+spring:
+  main:
+    # 对于有些时候我们不想启用web 服务，而只想使用spring-boot 时，可以禁用web 功能。
+    web-application-type: servlet
+  servlet:
+    multipart:
+      # 上传文件默认阀值是1MB，而我们上传文件的大小要求5M，故调整到10M
+      max-file-size: 10MB
+
+server:
+  servlet:
+    context-path: /prod-api
+  port: 8977
+

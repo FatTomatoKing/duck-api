@@ -1,0 +1,13 @@
+
+logging:
+  level:
+    root: info
+  file:
+    name: /tmp/cemMerchant/logs/cemMerchant.log
+  logback:
+    rollingpolicy:
+      clean-history-on-start: true
+      file-name-pattern: /tmp/cemMerchant/logs/%d{yyyy-MM-dd}/cemMerchant.%02i.log
+      max-file-size: 20MB
+
+

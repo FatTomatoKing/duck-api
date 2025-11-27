@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ebusiness.mp.mysql.payout.mapper.OrderRecordMapper">
+    <resultMap id="OrderRecordEntity" type="com.ebusiness.mp.mysql.payout.entity.OrderRecordEntity">
+        <id property="id" column="id" jdbcType="BIGINT"/>
+
+        <result property="merchantId" column="merchant_id" jdbcType="VARCHAR"/>
+        <result property="orderNo" column="order_no" jdbcType="VARCHAR"/>
+        <result property="merchantOrderNo" column="merchant_order_no" jdbcType="VARCHAR"/>
+        <result property="amount" column="amount" jdbcType="DECIMAL"/>
+        <result property="upi" column="upi" jdbcType="VARCHAR"/>
+        <result property="pnum" column="pnum" jdbcType="VARCHAR"/>
+        <result property="code" column="code" jdbcType="VARCHAR"/>
+        <result property="orderType" column="order_type" jdbcType="TINYINT"/>
+        <result property="score" column="score" jdbcType="DECIMAL"/>
+        <result property="accountNo" column="account_no" jdbcType="VARCHAR"/>
+        <result property="ifsc" column="ifsc" jdbcType="VARCHAR"/>
+        <result property="bankName" column="bank_name" jdbcType="VARCHAR"/>
+        <result property="accountHolderName" column="account_holder_name" jdbcType="VARCHAR"/>
+        <result property="status" column="status" jdbcType="TINYINT"/>
+        <result property="dates" column="dates" jdbcType="INTEGER"/>
+        <result property="created" column="created" jdbcType="TIMESTAMP"/>
+        <result property="updated" column="updated" jdbcType="TIMESTAMP"/>
+        <result property="schedulingTime" column="scheduling_time" jdbcType="TIMESTAMP"/>
+        <result property="orderReceivingTime" column="order_receiving_time" jdbcType="TIMESTAMP"/>
+        <result property="finishTime" column="finish_time" jdbcType="TIMESTAMP"/>
+        <result property="upiBudget" column="upi_budget" jdbcType="DECIMAL"/>
+        <result property="upiSettle" column="upi_settle" jdbcType="DECIMAL"/>
+        <result property="merchantAmount" column="merchant_amount" jdbcType="DECIMAL"/>
+        <result property="merchantBalance" column="merchant_balance" jdbcType="DECIMAL"/>
+        <result property="callbackUrl" column="callback_url" jdbcType="VARCHAR"/>
+        <result property="payScreenshot" column="pay_screenshot" jdbcType="VARCHAR" typeHandler="com.ebusiness.mp.typehandler.StringListTypeHandler"/>
+        <result property="fee" column="fee" jdbcType="DECIMAL"/>
+        <result property="payerBankAccount" column="payer_bank_account" jdbcType="VARCHAR"/>
+        <result property="platform" column="platform" jdbcType="VARCHAR"/>
+        <result property="utr" column="utr" jdbcType="VARCHAR"/>
+        <result property="userPnum" column="user_pnum" jdbcType="VARCHAR"/>
+        <result property="manualType" column="manual_label" jdbcType="TINYINT"/>
+        <result property="userEmail" column="user_email" jdbcType="VARCHAR"/>
+        <result property="userIp" column="user_ip" jdbcType="VARCHAR"/>
+        <result property="ext" column="ext" jdbcType="VARCHAR"/>
+        <result property="subStatus" column="sub_status" jdbcType="TINYINT"/>
+        <result property="failRetryCount" column="fail_retry_count" jdbcType="INTEGER"/>
+        <result property="uid" column="uid" jdbcType="VARCHAR"/>
+    </resultMap>
+
+    <resultMap type="com.ebusiness.business.merchant.dto.rsp.DataReceivePayoutQueryRspDto"
+               id="DataReceivePayoutQueryRspDto">
+        <result column="dates" jdbcType="INTEGER" property="dates" javaType="java.lang.Integer"/>
+        <result column="merchant_name" jdbcType="VARCHAR" property="merchantName" javaType="java.lang.String"/>
+        <result column="merchant_id" jdbcType="VARCHAR" property="merchantId" javaType="java.lang.String"/>
+        <result column="total_number" jdbcType="INTEGER" property="totalNumber" javaType="java.lang.Integer"/>
+        <result column="success_number" jdbcType="INTEGER" property="successNumber" javaType="java.lang.Integer"/>
+        <result column="success_amount" jdbcType="DECIMAL" property="successAmount" javaType="java.math.BigDecimal"/>
+        <result column="total_seconds" jdbcType="INTEGER" property="totalSeconds" javaType="java.lang.Integer"/>
+    </resultMap>
+
+    <resultMap type="com.ebusiness.tgbot.dto.PayoutStatisticsDto"
+               id="PayoutStatisticsDto">
+        <result column="total_number" jdbcType="INTEGER" property="totalNumber" javaType="java.lang.Integer"/>
+        <result column="success_number" jdbcType="INTEGER" property="successNumber" javaType="java.lang.Integer"/>
+        <result column="success_amount" jdbcType="DECIMAL" property="successAmount" javaType="java.math.BigDecimal"/>
+    </resultMap>
+
+    <select id="listPageStatisticPayoutPrivate" resultMap="DataReceivePayoutQueryRspDto">
+        SELECT o.dates, o.merchant_id,
+               MAX(m.merchant_name) AS merchant_name,   <!-- 这里是因为一个merchant_id 只有一个商户名称所以直接使用MAX就可以取到对应的值 -->
+               COUNT(1) AS total_number,
+               SUM(IF(o.status = #{successStatus}, 1, 0)) AS success_number,
+               SUM(IF(o.status = #{successStatus}, o.amount, 0)) AS success_amount,
+               SUM(TIMESTAMPDIFF(SECOND, o.created, o.finish_time)) AS total_seconds
+        FROM order_record o
+        LEFT JOIN merchant m ON o.merchant_id = m.merchant_id
+        <where>
+            <if test="datesStart != null">AND o.dates &gt;= #{datesStart}</if>
+            <if test="datesLast != null">AND o.dates &lt;= #{datesLast}</if>
+            <if test="merchantId != null and merchantId != ''">AND o.merchant_id = #{merchantId}</if>  <!-- 数据权限限制 -->
+            <if test="queryDto.merchantNameLike != null and !queryDto.merchantNameLike.isEmpty()"><bind name="merchantNameLike" value="'%' + queryDto.merchantNameLike + '%'"/>AND m.merchant_name LIKE #{merchantNameLike}</if>
+            <if test="queryDto.merchantIdLike != null and !queryDto.merchantIdLike.isEmpty()"><bind name="merchantIdLike" value="'%' + queryDto.merchantIdLike + '%'"/>AND o.merchant_id LIKE #{merchantIdLike}</if>
+            <if test="true">m.is_enabled = 1</if>
+        </where>
+        GROUP BY o.dates, o.merchant_id
+        ORDER BY o.dates DESC
+    </select>
+
+    <select id="dailyPayoutStatistics" resultMap="PayoutStatisticsDto">
+        SELECT
+        COUNT(1) AS total_number,
+        IFNULL(SUM(IF(o.status = #{successStatus}, 1, 0)), 0) AS success_number,
+        IFNULL(SUM(IF(o.status = #{successStatus}, o.amount, 0)), 0) AS success_amount
+        FROM order_record o
+        <where>
+            <if test="merchantId != null and merchantId !=''">
+                AND o.merchant_id = #{merchantId}
+            </if>
+            <if test="dates != null">
+                AND o.dates = #{dates}
+            </if>
+        </where>
+    </select>
+
+    <select id="payoutStatisticsByTimeRange" resultMap="PayoutStatisticsDto">
+        SELECT
+        COUNT(1) AS total_number,
+        IFNULL(SUM(IF(o.status = #{successStatus}, 1, 0)), 0) AS success_number,
+        IFNULL(SUM(IF(o.status = #{successStatus}, o.amount, 0)), 0) AS success_amount
+        FROM order_record o
+        <where>
+            <if test="merchantId != null and merchantId !=''">
+                AND o.merchant_id = #{merchantId}
+            </if>
+            <if test="startTime != null">
+                AND o.created &gt;= #{startTime}
+            </if>
+        </where>
+    </select>
+
+    <select id="listPagePayoutOrderPrivate" resultMap="OrderRecordEntity">
+        SELECT
+        o.id, o.merchant_id, o.order_no, o.merchant_order_no, o.amount, o.upi, o.pnum, o.code,
+        o.order_type, o.score, o.account_no, o.ifsc, o.bank_name, o.account_holder_name,
+        o.status, o.dates, o.created, o.updated, o.scheduling_time, o.order_receiving_time,
+        o.finish_time, o.upi_budget, o.upi_settle, o.merchant_amount, o.merchant_balance,
+        o.callback_url, o.pay_screenshot, o.fee, o.payer_bank_account, o.platform, o.utr,
+        o.user_pnum, o.manual_label, o.user_email, o.user_ip, o.ext, o.sub_status,
+        o.fail_retry_count, o.uid
+        FROM order_record o
+        LEFT JOIN merchant m ON o.merchant_id = m.merchant_id
+        <where>
+            <if test="queryDto.orderNo != null and queryDto.orderNo != ''">AND o.order_no = #{queryDto.orderNo, jdbcType=VARCHAR}</if>
+            <if test="queryDto.orderNoLike != null and queryDto.orderNoLike != ''">AND o.order_no LIKE #{queryDto.orderNoLike, jdbcType=VARCHAR}</if>
+            <if test="queryDto.merchantOrderNo != null and queryDto.merchantOrderNo != ''">AND o.merchant_order_no = #{queryDto.merchantOrderNo, jdbcType=VARCHAR}</if>
+            <if test="queryDto.merchantOrderNoLike != null and queryDto.merchantOrderNoLike != ''">AND o.merchant_order_no LIKE #{queryDto.merchantOrderNoLike, jdbcType=VARCHAR}</if>
+            <if test="merchantId != null and merchantId != ''">AND o.merchant_id = #{merchantId, jdbcType=VARCHAR}</if> <!-- 数据权限 -->
+            <if test="queryDto.merchantId != null and queryDto.merchantId != ''">AND o.merchant_id = #{queryDto.merchantId, jdbcType=VARCHAR}</if> <!-- 查询参数 -->
+            <if test="queryDto.merchantIdLike != null and queryDto.merchantIdLike != ''">AND o.merchant_id LIKE #{queryDto.merchantIdLike, jdbcType=VARCHAR}</if>
+            <if test="queryDto.pushed != null">
+                <choose>
+                    <when test="queryDto.pushed">AND o.status IN (#{orderFailed}, #{orderPaymentFailed}, #{orderPaymentSuccess})</when>
+                    <otherwise>AND (o.status IS NULL OR o.status NOT IN (#{orderFailed}, #{orderPaymentFailed}, #{orderPaymentSuccess}))</otherwise>
+                </choose>
+            </if>
+            <if test="queryDto.uid != null and queryDto.uid != ''">AND o.uid = #{queryDto.uid, jdbcType=VARCHAR}</if>
+            <if test="queryDto.uidLike != null and queryDto.uidLike != ''">AND o.uid LIKE #{queryDto.uidLike, jdbcType=VARCHAR}</if>
+            <if test="queryDto.amountLowerLimit != null">AND o.amount &gt;= #{queryDto.amountLowerLimit, jdbcType=DECIMAL}</if>
+            <if test="queryDto.amountUpperLimit != null">AND o.amount &lt;= #{queryDto.amountUpperLimit, jdbcType=DECIMAL}</if>
+            <if test="queryDto.utrLike != null and queryDto.utrLike != ''">AND o.utr LIKE #{queryDto.utrLike, jdbcType=VARCHAR}</if>
+            <if test="queryDto.upi != null and queryDto.upi != ''">AND o.upi = #{queryDto.upi, jdbcType=VARCHAR}</if>
+            <if test="queryDto.upiLike != null and queryDto.upiLike != ''">AND o.upi LIKE #{queryDto.upiLike, jdbcType=VARCHAR}</if>
+            <if test="true">AND m.is_enabled = 1</if>
+        </where>
+        ORDER BY id DESC
+    </select>
+</mapper>

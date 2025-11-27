@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ebusiness.mp.mysql.merchant.mapper.RevenueSummaryMapper">
+
+    <resultMap type="com.ebusiness.business.merchant.dto.rsp.MerchantRevenueStatisticRspDto"
+               id="MerchantRevenueStatisticRspDto">
+        <result column="dates" jdbcType="INTEGER" property="dates" javaType="java.lang.Integer"/>
+        <result column="merchant_id" jdbcType="VARCHAR" property="merchantId" javaType="java.lang.String"/>
+        <result column="merchant_name" jdbcType="VARCHAR" property="merchantName" javaType="java.lang.String"/>
+        <result column="payout_successful_amount" jdbcType="DECIMAL" property="payoutSuccessfulAmount" javaType="java.math.BigDecimal"/>
+    </resultMap>
+
+    <select id="listPageRevenueStatisticsPrivate"
+            resultMap="MerchantRevenueStatisticRspDto">
+        select
+        ord.dates,
+        ord.merchant_id AS merchant_id,
+        mt.merchant_name AS merchant_name,
+        SUM(IF(ord.status = #{paymentSuccess}, ord.amount, 0)) AS payout_successful_amount
+        from order_record ord
+        LEFT JOIN merchant mt ON ord.merchant_id = mt.merchant_id
+        <where>
+            <if test="queryDto.merchantNameLike != null and !queryDto.merchantNameLike.isEmpty()">
+                <bind name="merchantNameLike" value="'%' + queryDto.merchantNameLike + '%'"/>
+                AND mt.merchant_name LIKE #{merchantNameLike}
+            </if>
+            <if test="datesStart != null">
+                AND ord.dates &gt;= #{datesStart}
+            </if>
+            <if test="datesLast != null">
+                AND ord.dates &lt;= #{datesLast}
+            </if>
+        </where>
+        GROUP BY ord.dates, ord.merchant_id, mt.merchant_name
+        ORDER BY ord.dates DESC
+    </select>
+</mapper>
+
