@@ -38,7 +38,7 @@ import java.util.List;
  * @author zard
  * @since 2025/11/25
  */
-@Component
+//@Component
 @Slf4j
 @RequiredArgsConstructor
 public class MessageHandler {

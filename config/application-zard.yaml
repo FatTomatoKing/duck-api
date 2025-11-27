@@ -67,7 +67,7 @@ spring:
         jdbc-url: jdbc:duckdb:D:\opt\cem\analytics.db
         driver-class-name: org.duckdb.DuckDBDriver
         # DuckDB建议小连接池
-        maximum-pool-size: 2
+        maximum-pool-size: 8
         minimum-idle: 1
         flyway:
           enabled: false

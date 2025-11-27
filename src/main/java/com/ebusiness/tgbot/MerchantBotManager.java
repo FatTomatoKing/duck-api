@@ -29,7 +29,7 @@ import java.util.List;
  * @since 2025/11/25
  */
 @Slf4j
-@Component
+//@Component
 @RequiredArgsConstructor
 public class MerchantBotManager implements UpdatesListener {
     private final MessageHandler messageHandler;

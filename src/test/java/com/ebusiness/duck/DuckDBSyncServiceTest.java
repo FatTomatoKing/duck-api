@@ -35,16 +35,9 @@ public class DuckDBSyncServiceTest {
      */
     @Test
     public void initDuckDB() {
-
         CdapStopWatch stopWatch = new CdapStopWatch("DuckDB初始化");
         try {
             Connection duckConn = getDuckHikariData().getConnection();
-
-            // 1. 创建表结构
-            stopWatch.start("创建表结构");
-            createTables(duckConn);
-            stopWatch.stop();
-            log.info("表结构创建完成\n");
 
             // 2. 获取MySQL配置
             HikariDataSourcePlus paymentDs = getPaymentDataSource();
@@ -68,6 +61,10 @@ public class DuckDBSyncServiceTest {
             syncMerchantData(duckConn);
             stopWatch.stop();
 
+            // 6.同步数据
+            stopWatch.start("同步App Event log 数据");
+            syncAppEventLog(duckConn);
+            stopWatch.stop();
             // 6. 验证数据
             stopWatch.start("验证数据");
             validateData(duckConn);
@@ -90,53 +87,6 @@ public class DuckDBSyncServiceTest {
     // 私有方法
     // ========================================
 
-    /**
-     * 创建表结构
-     */
-    private void createTables(Connection conn) throws SQLException {
-        // 创建订单表
-        String orderTableSql = "CREATE TABLE IF NOT EXISTS order_analytics (" +
-                "    order_no VARCHAR PRIMARY KEY," +
-                "    merchant_id VARCHAR," +
-                "    merchant_order_no VARCHAR," +
-                "    amount DECIMAL(15,2)," +
-                "    merchant_amount DECIMAL(15,2)," +
-                "    fee DECIMAL(15,2)," +
-                "    status INTEGER," +
-                "    dates INTEGER," +
-                "    created TIMESTAMP," +
-                "    updated TIMESTAMP," +
-                "    finish_time TIMESTAMP," +
-                "    platform VARCHAR," +
-                "    upi VARCHAR," +
-                "    pnum VARCHAR," +
-                "    code VARCHAR," +
-                "    account_no VARCHAR," +
-                "    ifsc VARCHAR," +
-                "    bank_name VARCHAR," +
-                "    utr VARCHAR," +
-                "    order_type VARCHAR" +
-                ")";
-        conn.createStatement().execute(orderTableSql);
-
-        // 创建索引
-        conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_dates ON order_analytics(dates)");
-        conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_merchant_dates ON order_analytics(merchant_id, dates)");
-        conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_status ON order_analytics(status)");
-
-        // 创建商户表
-        String merchantTableSql = "CREATE TABLE IF NOT EXISTS merchant_analytics (" +
-                "    merchant_id VARCHAR PRIMARY KEY," +
-                "    merchant_name VARCHAR," +
-                "    balance DECIMAL(15,2)," +
-                "    is_enabled INTEGER," +
-                "    created TIMESTAMP," +
-                "    updated TIMESTAMP" +
-                ")";
-        conn.createStatement().execute(merchantTableSql);
-
-        log.info("表结构: order_analytics, merchant_analytics");
-    }
 
     /**
      * 附加MySQL数据源
@@ -180,6 +130,11 @@ public class DuckDBSyncServiceTest {
 
         conn.createStatement().execute(sql);
 
+        // 创建索引
+        conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_dates ON order_analytics(dates)");
+        conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_merchant_dates ON order_analytics(merchant_id, dates)");
+        conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_status ON order_analytics(status)");
+
         // 查询同步数量
         ResultSet rs = conn.createStatement().executeQuery("SELECT COUNT(*) as cnt FROM order_analytics");
         if (rs.next()) {
@@ -198,10 +153,33 @@ public class DuckDBSyncServiceTest {
 
         conn.createStatement().execute(sql);
 
+        // 商户表通常数据量不大，暂不创建额外索引（主键会自动创建）
+
         // 查询同步数量
         ResultSet rs = conn.createStatement().executeQuery("SELECT COUNT(*) as cnt FROM merchant_analytics");
         if (rs.next()) {
             log.info("商户数据同步完成: {} 条", rs.getLong("cnt"));
+        }
+        rs.close();
+    }
+
+    private void syncAppEventLog(Connection conn) throws SQLException {
+        String sql = "CREATE OR REPLACE TABLE app_event_log_analytics AS " +
+                "SELECT id, pnum, gaid, code, event_key, event_value, dates, created, ts, order_no " +
+                "FROM mysql_db.app_event_log";
+
+        conn.createStatement().execute(sql);
+
+        // 重新创建索引
+        conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_app_event_dates ON app_event_log_analytics(dates)");
+        conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_app_event_pnum ON app_event_log_analytics(pnum)");
+        conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_app_event_key ON app_event_log_analytics(event_key)");
+        conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_app_event_order_no ON app_event_log_analytics(order_no)");
+
+        // 查询同步数量
+        ResultSet rs = conn.createStatement().executeQuery("SELECT COUNT(*) as cnt FROM app_event_log_analytics");
+        if (rs.next()) {
+            log.info("应用事件日志: {} 条", rs.getLong("cnt"));
         }
         rs.close();
     }

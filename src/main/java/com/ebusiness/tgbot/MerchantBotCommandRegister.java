@@ -37,7 +37,7 @@ import java.util.List;
  * @since 2025/11/26
  */
 @Slf4j
-@Component
+//@Component
 @RequiredArgsConstructor
 public class MerchantBotCommandRegister {
     
