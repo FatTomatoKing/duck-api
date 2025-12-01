@@ -1,18 +1,17 @@
 package com.ebusiness.debezium.example;
 
 import com.ebusiness.debezium.DebeziumListener;
+import com.ebusiness.debezium.DuckDBSyncService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.PostConstruct;
-import javax.annotation.Resource;
 import java.util.Map;
 
 /**
  * Order record change handler
- * 监听 order_record 表的变更
+ * 监听 order_record 表的变更并同步到 DuckDB
  */
 @Service
 @Slf4j
@@ -20,6 +19,7 @@ import java.util.Map;
 public class OrderRecordChangeHandler {
 
     private final DebeziumListener debeziumListener;
+    private final DuckDBSyncService duckDBSyncService;
 
     @PostConstruct
     public void init() {
@@ -51,31 +51,64 @@ public class OrderRecordChangeHandler {
     }
 
     private void handleOrderInsert(Map<String, Object> order) {
-        log.info("New order created: {}", order.get("order_no"));
+        Long orderId = getLong(order, "id");
+        log.info("New order created: id={}, order_no={}", orderId, order.get("order_no"));
         
-        // TODO: Add your business logic here
-        // e.g., send notification, sync to cache, etc.
+        // Sync to DuckDB
+        if (orderId != null) {
+            duckDBSyncService.syncOrderRecord(orderId);
+        }
     }
 
     private void handleOrderUpdate(Map<String, Object> oldOrder, Map<String, Object> newOrder) {
-        log.info("Order updated: {}, Old={}, New={}", 
-                newOrder.get("order_no"), oldOrder, newOrder);
+        Long orderId = getLong(newOrder, "id");
+        log.info("Order updated: id={}, order_no={} (status: {} -> {})", 
+                orderId,
+                newOrder.get("order_no"), 
+                oldOrder.get("status"), 
+                newOrder.get("status"));
         
-        // TODO: Add your business logic here
-        // e.g., update cache, send event, etc.
+        // Sync update to DuckDB
+        if (orderId != null) {
+            duckDBSyncService.syncOrderRecord(orderId);
+        }
     }
 
     private void handleOrderDelete(Map<String, Object> order) {
-        log.info("Order deleted: {}", order.get("order_no"));
+        Long orderId = getLong(order, "id");
+        log.info("Order deleted: id={}, order_no={}", orderId, order.get("order_no"));
         
-        // TODO: Add your business logic here
-        // e.g., cleanup related data, etc.
+        // Sync delete to DuckDB
+        if (orderId != null) {
+            duckDBSyncService.deleteOrderRecord(orderId);
+        }
     }
 
     private void handleOrderSnapshot(Map<String, Object> order) {
-        log.info("Order snapshot: {}", order.get("order_no"));
+        Long orderId = getLong(order, "id");
+        log.info("Order snapshot: id={}, order_no={}", orderId, order.get("order_no"));
         
-        // TODO: Handle initial snapshot if needed
+        // Sync snapshot data to DuckDB (treat as insert)
+        if (orderId != null) {
+            duckDBSyncService.syncOrderRecord(orderId);
+        }
+    }
+
+    /**
+     * Helper method to extract Long value from Map
+     */
+    private Long getLong(Map<String, Object> map, String key) {
+        Object value = map.get(key);
+        if (value == null) return null;
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        try {
+            return Long.parseLong(value.toString());
+        } catch (NumberFormatException e) {
+            log.warn("Failed to parse {} as Long: {}", key, value);
+            return null;
+        }
     }
 }
 

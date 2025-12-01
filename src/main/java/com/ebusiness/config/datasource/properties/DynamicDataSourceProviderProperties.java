@@ -9,12 +9,13 @@ import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
 import org.springframework.boot.autoconfigure.flyway.FlywayProperties;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
 
 import javax.annotation.PostConstruct;
 import javax.sql.DataSource;
 import javax.validation.Valid;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -60,6 +61,7 @@ public class DynamicDataSourceProviderProperties implements DynamicDataSourcePro
         for (HikariDataSourcePlus ds : hikariDataSourcePluses) {
             doFlyway(ds);
         }
+        attachPayoutMySQL();
     }
 
     private void doFlyway(HikariDataSourcePlus ds) throws Exception {
@@ -87,5 +89,69 @@ public class DynamicDataSourceProviderProperties implements DynamicDataSourcePro
         Map<String, DataSource> map = new HashMap<>();
         hikari.forEach((k, v) -> map.put(k.getCode(), v));
         return map;
+    }
+
+    /**
+     * Attach MySQL data source to DuckDB
+     */
+    private void attachPayoutMySQL() throws SQLException {
+        // Install and load MySQL extension
+        HikariDataSourcePlus hikariDataSourcePlus = hikari.get(DataSourceEnums.STATISTICAL_ANALYSIS_DUCK);
+        Connection duckConnection = hikariDataSourcePlus.getConnection();
+        duckConnection.createStatement().execute("INSTALL mysql");
+        duckConnection.createStatement().execute("LOAD mysql");
+
+        // Get MySQL connection info
+        HikariDataSourcePlus paymentDs = hikari.get(DataSourceEnums.PAYMENT_MYSQL);
+        String[] hostPort = extractHostAndPort(paymentDs.getJdbcUrl());
+        String mysqlHost = hostPort[0];
+        String mysqlPort = hostPort[1];
+        String mysqlDatabase = extractDatabase(paymentDs.getJdbcUrl());
+
+        // Attach MySQL
+        String attachSql = String.format(
+                "ATTACH 'host=%s port=%s database=%s user=%s password=%s' AS mysql_db (TYPE MYSQL, READ_ONLY)",
+                mysqlHost,
+                mysqlPort,
+                mysqlDatabase,
+                paymentDs.getUsername(),
+                paymentDs.getPassword()
+        );
+
+        duckConnection.createStatement().execute(attachSql);
+    }
+
+    /**
+     * Extract host and port from JDBC URL
+     * @return [0]=host, [1]=port
+     */
+    private String[] extractHostAndPort(String jdbcUrl) {
+        // jdbc:mysql://192.168.8.38:3306/perf_payout_cem?...
+        String cleaned = jdbcUrl.replace("jdbc:mysql://", "");
+        String[] parts = cleaned.split("/");
+        String hostPort = parts[0]; // 192.168.8.38:3306
+
+        // Split host and port
+        String[] hostPortArray = hostPort.split(":");
+        if (hostPortArray.length == 2) {
+            return new String[]{hostPortArray[0], hostPortArray[1]};
+        } else {
+            // No port specified, use default 3306
+            return new String[]{hostPortArray[0], "3306"};
+        }
+    }
+
+    /**
+     * Extract database name from JDBC URL
+     */
+    private String extractDatabase(String jdbcUrl) {
+        // jdbc:mysql://192.168.8.38:3306/perf_payout_cem?...
+        String cleaned = jdbcUrl.replace("jdbc:mysql://", "");
+        String[] parts = cleaned.split("/");
+        if (parts.length > 1) {
+            String dbPart = parts[1];
+            return dbPart.split("\\?")[0]; // perf_payout_cem
+        }
+        return "payment";
     }
 }
