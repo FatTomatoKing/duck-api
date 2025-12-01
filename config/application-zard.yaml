@@ -71,3 +71,63 @@ spring:
         minimum-idle: 1
         flyway:
           enabled: false
+debezium:
+  datasource:
+    cem-slave-mysql:
+      # Connector name - 连接器名称
+      name: cem-connector
+
+      # Database connection - 数据库连接
+      database-hostname: 192.168.8.38
+      database-port: 3306
+      database-user: ${spring.datasource.hikari.cem-slave-mysql.username}
+      database-password: ${spring.datasource.hikari.cem-slave-mysql.password}
+      # Server ID - MySQL 复制服务器 ID（必须唯一）
+      database-server-id: 1
+      # Topic prefix - v1.9 中叫 server.name
+      topic-prefix: cem_db
+
+      offset-storage-file-name: D:\opt\cem\cem_offsets.dat
+      schema-history-internal-file-name: D:\opt\cem\cem_schema_history.dat
+
+      # Monitor settings - v1.9 使用 whitelist
+      # 监听的数据库（逗号分隔，留空表示所有）
+      database-include-list: perf_payout_cem
+
+      # 监听的表（格式：database.table，逗号分隔，留空表示所有）
+      table-include-list: perf_payout_cem.order_record
+
+      # Snapshot mode - 快照模式
+      # initial: 首次启动时读取全量数据
+      # schema_only: 只读取表结构，不读取数据（推荐）
+      # never: 不执行快照
+      snapshot-mode: schema_only
+    payment-mysql:
+      name: payout-connector
+
+      # Database connection - 数据库连接
+      database-hostname: 192.168.8.38
+      database-port: 3306
+      database-user: ${spring.datasource.hikari.payment-mysql.username}
+      database-password: ${spring.datasource.hikari.payment-mysql.password}
+
+      # Server ID - MySQL 复制服务器 ID（必须唯一）
+      database-server-id: 1
+      # Topic prefix - v1.9 中叫 server.name
+      topic-prefix: payout_db
+
+      offset-storage-file-name: D:\opt\cem\payout_offsets.dat
+      schema-history-internal-file-name: D:\opt\cem\payout_schema_history.dat
+
+      # Monitor settings - v1.9 使用 whitelist
+      # 监听的数据库（逗号分隔，留空表示所有）
+      database-include-list: perf_payout_cem
+
+      # 监听的表（格式：database.table，逗号分隔，留空表示所有）
+      table-include-list: perf_payout_cem.order_record
+
+      # Snapshot mode - 快照模式
+      # initial: 首次启动时读取全量数据
+      # schema_only: 只读取表结构，不读取数据（推荐）
+      # never: 不执行快照
+      snapshot-mode: schema_only

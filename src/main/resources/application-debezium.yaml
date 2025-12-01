@@ -1,0 +1,18 @@
+debezium:
+  datasource:
+    cem-slave-mysql:
+      # Connector class - 连接器类（MySQL）
+      connector-class: io.debezium.connector.mysql.MySqlConnector
+      # Offset storage - 偏移量存储方式
+      offset-storage: org.apache.kafka.connect.storage.FileOffsetBackingStore
+      offset-flush-interval-ms: 1000
+      # Schema history - v1.9 使用 database.history
+      schema-history-internal: io.debezium.relational.history.FileDatabaseHistory
+    payment-mysql:
+      # Connector class - 连接器类（MySQL）
+      connector-class: io.debezium.connector.mysql.MySqlConnector
+      # Offset storage - 偏移量存储方式
+      offset-storage: org.apache.kafka.connect.storage.FileOffsetBackingStore
+      offset-flush-interval-ms: 1000
+      # Schema history - v1.9 使用 database.history
+      schema-history-internal: io.debezium.relational.history.FileDatabaseHistory

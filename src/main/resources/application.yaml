@@ -3,6 +3,7 @@ spring:
     import:
       - application-base.yaml
       - application-datasource.yaml
+      - application-debezium.yaml
       - application-flyway.yaml
       - application-jackson.yaml
       - application-knife4j.yaml
