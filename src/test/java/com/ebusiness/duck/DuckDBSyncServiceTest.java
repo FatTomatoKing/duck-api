@@ -47,7 +47,7 @@ public class DuckDBSyncServiceTest {
 
             // 3. 附加MySQL数据源
             stopWatch.start("附加MySQL");
-            attachMySQL(duckConn, paymentDs);
+            // attachMySQL(duckConn, paymentDs);
             stopWatch.stop();
             log.info("MySQL数据源附加完成\n");
 
@@ -120,15 +120,16 @@ public class DuckDBSyncServiceTest {
      * 同步订单数据
      */
     private void syncOrderData(Connection conn) throws SQLException {
-        String sql = "CREATE OR REPLACE TABLE order_analytics AS " +
+        // 先创建带主键的表结构
+        String createTableSql = "CREATE OR REPLACE TABLE order_analytics AS " +
                 "SELECT " +
-                "    order_no, merchant_id, merchant_order_no, amount, merchant_amount, " +
+                "    id, order_no, merchant_id, merchant_order_no, amount, merchant_amount, " +
                 "    fee, status, dates, created, updated, finish_time, platform, " +
                 "    upi, pnum, code, account_no, ifsc, bank_name, utr, " +
                 "    CAST(order_type AS VARCHAR) as order_type " +
                 "FROM mysql_db.order_record";
 
-        conn.createStatement().execute(sql);
+        conn.createStatement().execute(createTableSql);
 
         // 创建索引
         conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_dates ON order_analytics(dates)");
