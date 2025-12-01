@@ -130,7 +130,7 @@ public class DuckDBSyncServiceTest {
                 "FROM mysql_db.order_record";
 
         conn.createStatement().execute(createTableSql);
-
+        conn.createStatement().execute("ALTER TABLE order_analytics ADD PRIMARY KEY (id)");
         // 创建索引
         conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_dates ON order_analytics(dates)");
         conn.createStatement().execute("CREATE INDEX IF NOT EXISTS idx_merchant_dates ON order_analytics(merchant_id, dates)");

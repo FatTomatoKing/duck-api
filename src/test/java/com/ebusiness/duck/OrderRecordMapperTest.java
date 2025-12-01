@@ -4,6 +4,7 @@ import com.ebusiness.business.payout.dto.req.StatisticPaymentDataReqDto;
 import com.ebusiness.business.payout.dto.rsp.StatisticPaymentDataRspDto;
 import com.ebusiness.mp.mybatis.PageParam;
 import com.ebusiness.mp.mybatis.PageResult;
+import com.ebusiness.mp.mysql.payout.entity.OrderRecordEntity;
 import com.ebusiness.mp.mysql.payout.mapper.duck.OrderRecordDuckMapper;
 import com.ebusiness.util.CdapStopWatch;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +25,7 @@ class OrderRecordMapperTest {
 
     @Resource
     private OrderRecordDuckMapper orderRecordDuckMapper;
+
     @Test
     void selectPaymentStatisticDataWithPlatform() {
         log.info("\n========================================");
@@ -75,5 +77,10 @@ class OrderRecordMapperTest {
         log.info("\n========================================");
         log.info("测试完成");
         log.info("========================================\n");
+    }
+    @Test
+    void selectByIdTest(){
+        OrderRecordEntity orderRecordEntity = orderRecordDuckMapper.selectByIdCustomize(1L);
+        System.out.println(orderRecordEntity);
     }
 }

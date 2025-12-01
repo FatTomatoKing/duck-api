@@ -15,10 +15,12 @@ import com.ebusiness.mp.mybatis.BaseMapperX;
 import com.ebusiness.mp.mybatis.LambdaQueryWrapperX;
 import com.ebusiness.mp.mybatis.PageParam;
 import com.ebusiness.mp.mybatis.PageResult;
+import com.ebusiness.mp.mysql.payout.entity.AppEventLogEntity;
 import com.ebusiness.mp.mysql.payout.entity.OrderRecordEntity;
 import com.ebusiness.tgbot.dto.PayoutStatisticsDto;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.springframework.lang.NonNull;
 
 import java.util.Date;
@@ -31,6 +33,9 @@ import java.util.List;
 @Mapper
 @DS(DataSourceNames.STATISTICAL_ANALYSIS_DUCK)
 public interface OrderRecordDuckMapper extends BaseMapperX<OrderRecordEntity> {
+
+    @Select("select id,order_no from order_analytics where id = #{id}")
+    OrderRecordEntity selectByIdCustomize(@Param("id") Long id);
 
     default PageResult<StatisticPaymentDataRspDto> selectPaymentStatisticDataWithoutPlatform(
             PageParam pageParam, @NonNull StatisticPaymentDataReqDto reqDto) {
