@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.connect.data.Field;
 import org.apache.kafka.connect.data.Struct;
 import org.apache.kafka.connect.source.SourceRecord;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
@@ -25,10 +26,14 @@ import java.util.concurrent.TimeUnit;
  */
 @Component
 @Slf4j
-@RequiredArgsConstructor
 public class DebeziumListener {
 
-    private final Configuration debeziumConfiguration;
+    private final Configuration payoutDebeziumConfiguration;
+
+    public DebeziumListener(
+            @Qualifier("PayoutDebeziumConfiguration") Configuration payoutDebeziumConfiguration) {
+        this.payoutDebeziumConfiguration = payoutDebeziumConfiguration;
+    }
 
     private DebeziumEngine<RecordChangeEvent<SourceRecord>> engine;
     private ExecutorService executor;
@@ -37,7 +42,7 @@ public class DebeziumListener {
     @PostConstruct
     public void start() {
         this.engine = DebeziumEngine.create(ChangeEventFormat.of(Connect.class))
-                .using(debeziumConfiguration.asProperties())
+                .using(payoutDebeziumConfiguration.asProperties())
                 .notifying(this::handleChangeEvent)
                 .build();
 
@@ -54,9 +59,9 @@ public class DebeziumListener {
         }
         if (executor != null) {
             executor.shutdown();
-            executor.awaitTermination(5, TimeUnit.SECONDS);
+            boolean terminationResult = executor.awaitTermination(5, TimeUnit.SECONDS);
+            log.info("Debezium engine stopped : {}", terminationResult);
         }
-        log.info("Debezium engine stopped");
     }
 
     /**
