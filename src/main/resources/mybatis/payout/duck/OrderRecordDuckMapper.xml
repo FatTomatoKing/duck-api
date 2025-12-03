@@ -107,7 +107,7 @@
         </where>
         GROUP BY ord.dates, mt.merchant_name
         <include refid="merchantAmountRangeFilter"/>
-        ORDER BY ord.dates desc
+        ORDER BY ord.dates, mt.merchant_name desc
     </sql>
 
 
