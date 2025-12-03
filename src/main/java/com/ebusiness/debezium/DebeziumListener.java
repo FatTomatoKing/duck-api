@@ -1,5 +1,8 @@
 package com.ebusiness.debezium;
 
+import com.ebusiness.debezium.handler.PayoutChangeEventHandler;
+import com.ebusiness.debezium.model.ChangeEvent;
+import com.ebusiness.util.JsonUtils;
 import io.debezium.config.Configuration;
 import io.debezium.embedded.Connect;
 import io.debezium.engine.DebeziumEngine;
@@ -12,9 +15,9 @@ import org.apache.kafka.connect.source.SourceRecord;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import javax.annotation.PostConstruct;
 import javax.annotation.PreDestroy;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,20 +29,17 @@ import java.util.concurrent.TimeUnit;
 @Component
 @Slf4j
 public class DebeziumListener {
+    private final List<PayoutChangeEventHandler> handlers;
+    private final DebeziumEngine<RecordChangeEvent<SourceRecord>> engine;
+    private final ExecutorService executor;
 
-    private final Configuration payoutDebeziumConfiguration;
 
     public DebeziumListener(
-            @Qualifier("PayoutDebeziumConfiguration") Configuration payoutDebeziumConfiguration) {
-        this.payoutDebeziumConfiguration = payoutDebeziumConfiguration;
-    }
+            @Qualifier("PayoutDebeziumConfiguration") Configuration payoutDebeziumConfiguration,
+            List<PayoutChangeEventHandler> handlers) {
+        log.info("Total {} table handlers registered", handlers.size());
+        this.handlers = handlers;
 
-    private DebeziumEngine<RecordChangeEvent<SourceRecord>> engine;
-    private ExecutorService executor;
-    private final Map<String, ChangeHandler> handlers = new HashMap<>();
-
-    @PostConstruct
-    public void start() {
         this.engine = DebeziumEngine.create(ChangeEventFormat.of(Connect.class))
                 .using(payoutDebeziumConfiguration.asProperties())
                 .notifying(this::handleChangeEvent)
@@ -47,9 +47,10 @@ public class DebeziumListener {
 
         this.executor = Executors.newSingleThreadExecutor();
         this.executor.execute(engine);
-        
+
         log.info("Debezium engine started successfully");
     }
+
 
     @PreDestroy
     public void stop() throws Exception {
@@ -72,31 +73,21 @@ public class DebeziumListener {
         if (record.value() == null) {
             return;
         }
-
         try {
-            Struct value = (Struct) record.value();
+            Struct struct = (Struct) record.value();
+            ChangeEvent changeEvent = JsonUtils.deserialize(structToJson(struct), ChangeEvent.class);
             
-            // Extract operation type
-            String operation = value.getString("op");
+            if (changeEvent == null || changeEvent.getSource() == null) {
+                log.warn("Failed to parse change event");
+                return;
+            }
             
-            // Extract source info (database, table, etc.)
-            Struct source = value.getStruct("source");
-            String database = source.getString("db");
-            String table = source.getString("table");
-            
-            // Extract before and after data
-            Map<String, Object> before = extractData(value.getStruct("before"));
-            Map<String, Object> after = extractData(value.getStruct("after"));
-            
-            log.info("Received change event - DB: {}, Table: {}, Operation: {}", 
-                    database, table, operation);
-            
-            // Call registered handler if exists
-            if (handlers.containsKey(table)) {
-                handlers.get(table).handle(operation, before, after);
-            } else {
-                // Default handler - just log
-                handleDefault(operation, table, before, after);
+            String tableName = changeEvent.getSource().getTable();
+
+            for (PayoutChangeEventHandler handler : handlers) {
+                if (handler.match(tableName)){
+                    handler.handle(changeEvent);
+                }
             }
             
         } catch (Exception e) {
@@ -105,67 +96,44 @@ public class DebeziumListener {
     }
 
     /**
-     * Extract data from Struct to Map
+     * Convert Struct to JSON string
      */
-    private Map<String, Object> extractData(Struct struct) {
+    private String structToJson(Struct struct) {
         if (struct == null) {
             return null;
         }
-        
+
         Map<String, Object> data = new HashMap<>();
         for (Field field : struct.schema().fields()) {
-            data.put(field.name(), struct.get(field));
+            Object fieldValue = struct.get(field);
+            if (fieldValue instanceof Struct) {
+                data.put(field.name(), structToMap((Struct) fieldValue));
+            } else {
+                data.put(field.name(), fieldValue);
+            }
+        }
+        return JsonUtils.serializable(data);
+    }
+
+    /**
+     * Convert Struct to Map recursively
+     */
+    private Map<String, Object> structToMap(Struct struct) {
+        if (struct == null) {
+            return null;
+        }
+
+        Map<String, Object> data = new HashMap<>();
+        for (Field field : struct.schema().fields()) {
+            Object fieldValue = struct.get(field);
+            if (fieldValue instanceof Struct) {
+                data.put(field.name(), structToMap((Struct) fieldValue));
+            } else {
+                data.put(field.name(), fieldValue);
+            }
         }
         return data;
     }
-
-    /**
-     * Default handler - just log the change
-     */
-    private void handleDefault(
-            String operation, String table, Map<String, Object> before, Map<String, Object> after) {
-        switch (operation) {
-            case "c": // CREATE
-                log.info("INSERT into {}: {}", table, after);
-                break;
-            case "u": // UPDATE
-                log.info("UPDATE {}: {} -> {}", table, before, after);
-                break;
-            case "d": // DELETE
-                log.info("DELETE from {}: {}", table, before);
-                break;
-            case "r": // READ (snapshot)
-                log.info("SNAPSHOT {}: {}", table, after);
-                break;
-            default:
-                log.warn("Unknown operation: {}", operation);
-        }
-    }
-
-    /**
-     * Register custom handler for specific table
-     * 
-     * @param tableName table name
-     * @param handler custom handler
-     */
-    public void registerHandler(String tableName, ChangeHandler handler) {
-        handlers.put(tableName, handler);
-        log.info("Registered handler for table: {}", tableName);
-    }
-
-    /**
-     * Functional interface for change handlers
-     */
-    @FunctionalInterface
-    public interface ChangeHandler {
-        /**
-         * Handle database change event
-         * 
-         * @param operation c=CREATE, u=UPDATE, d=DELETE, r=READ
-         * @param before data before change (null for INSERT)
-         * @param after data after change (null for DELETE)
-         */
-        void handle(String operation, Map<String, Object> before, Map<String, Object> after);
-    }
 }
+
 

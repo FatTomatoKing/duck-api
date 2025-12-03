@@ -1,52 +1,46 @@
-package com.ebusiness.debezium.example;
+package com.ebusiness.debezium.handler;
 
-import com.ebusiness.debezium.DebeziumListener;
 import com.ebusiness.debezium.DuckDBSyncService;
+import com.ebusiness.debezium.model.ChangeEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 
-import javax.annotation.PostConstruct;
 import java.util.Map;
 
 /**
  * Order record change handler
  * 监听 order_record 表的变更并同步到 DuckDB
  */
-@Service
 @Slf4j
 @RequiredArgsConstructor
-public class OrderRecordChangeHandler {
+@Component
+public class OrderRecordChangeHandler implements PayoutChangeEventHandler {
 
-    private final DebeziumListener debeziumListener;
     private final DuckDBSyncService duckDBSyncService;
 
-    @PostConstruct
-    public void init() {
-        // Register handler for 'order_record' table
-        debeziumListener.registerHandler("order_record", this::handleOrderChange);
-        log.info("OrderRecordChangeHandler initialized");
+    @Override
+    public boolean match(String tableName) {
+        return tableName.equals("order_record");
     }
 
-    /**
-     * Handle order_record table change events
-     */
-    private void handleOrderChange(String operation, Map<String, Object> before, Map<String, Object> after) {
-        switch (operation) {
-            case "c": // INSERT
-                handleOrderInsert(after);
+    @Override
+    public void handle(ChangeEvent changeEvent) {
+        switch (changeEvent.getOperation()) {
+            case CREATE:
+                handleOrderInsert(changeEvent.getAfter());
                 break;
-            case "u": // UPDATE
-                handleOrderUpdate(before, after);
+            case UPDATE:
+                handleOrderUpdate(changeEvent.getBefore(), changeEvent.getAfter());
                 break;
-            case "d": // DELETE
-                handleOrderDelete(before);
+            case DELETE:
+                handleOrderDelete(changeEvent.getBefore());
                 break;
-            case "r": // SNAPSHOT
-                handleOrderSnapshot(after);
+            case READ:
+                handleOrderSnapshot(changeEvent.getAfter());
                 break;
             default:
-                log.warn("Unknown operation: {}", operation);
+                log.warn("Unknown operation: {}", changeEvent.getOperation());
         }
     }
 
@@ -54,7 +48,6 @@ public class OrderRecordChangeHandler {
         Long orderId = getLong(order, "id");
         log.info("New order created: id={}, order_no={}", orderId, order.get("order_no"));
         
-        // Sync to DuckDB
         if (orderId != null) {
             duckDBSyncService.syncOrderRecord(orderId);
         }
@@ -62,13 +55,7 @@ public class OrderRecordChangeHandler {
 
     private void handleOrderUpdate(Map<String, Object> oldOrder, Map<String, Object> newOrder) {
         Long orderId = getLong(newOrder, "id");
-        log.info("Order updated: id={}, order_no={} (status: {} -> {})", 
-                orderId,
-                newOrder.get("order_no"), 
-                oldOrder.get("status"), 
-                newOrder.get("status"));
-        
-        // Sync update to DuckDB
+
         if (orderId != null) {
             duckDBSyncService.syncOrderRecord(orderId);
         }
@@ -77,8 +64,7 @@ public class OrderRecordChangeHandler {
     private void handleOrderDelete(Map<String, Object> order) {
         Long orderId = getLong(order, "id");
         log.info("Order deleted: id={}, order_no={}", orderId, order.get("order_no"));
-        
-        // Sync delete to DuckDB
+
         if (orderId != null) {
             duckDBSyncService.deleteOrderRecord(orderId);
         }
